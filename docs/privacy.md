@@ -12,12 +12,13 @@ Tab Declutter runs entirely in your browser. It has no backend, user account, te
 
 ## What is sent to your AI provider
 
-Data is sent only when you select **Group tabs** in the popup or press the keyboard shortcut. It goes directly to the provider you configured. That provider's own privacy policy then applies.
+Data is sent only when you select **Group tabs** in the popup, select **Declutter** in the side panel, or press the keyboard shortcut. It goes directly to the provider you configured. That provider's own privacy policy then applies.
 
 Each request contains:
 
 - the name and instruction of the lens you picked;
-- for each eligible tab in the active window: a temporary reference such as `T1`, the tab title, and the URL with credentials, query string, fragment, and local file paths removed.
+- for each eligible tab in the active window: a temporary reference such as `T1`, the tab title, and the URL with credentials, query string, fragment, and local file paths removed;
+- the names of tab groups already open in that window, so the model can add tabs to an existing group instead of making a second group with the same name.
 
 When you use the **Session** lens, each tab may also include:
 
@@ -31,6 +32,10 @@ Your API key is sent only to your configured provider, to authenticate the reque
 ## What is never collected
 
 Tab Declutter does not read or collect page contents, browsing history, bookmarks, cookies, form data, or your identity. Pinned and split-view tabs are never sent. It does not log API keys, tab data, or provider responses.
+
+## Side panel
+
+The **Manage groups** side panel reads the tab groups, tab titles, URLs, favicons, and last-used times in its window and shows them only on your screen. Merging, renaming, recoloring, ungrouping, and closing happen in Chrome and send nothing to your provider. Only **Declutter** sends a grouping request, as described above.
 
 ## Network access
 

@@ -3,6 +3,8 @@ body { width: 340px; }
 .popup { display: grid; gap: 14px; padding: 12px 14px 14px; }
 
 .popup-header { display: flex; justify-content: space-between; align-items: center; margin-right: -6px; }
+.popup-header-actions { display: flex; gap: 2px; }
+.manage-groups { width: 100%; }
 
 /* Lens picker. Concentric radii: card 12px = row 8px + 4px padding. */
 .lenses { display: grid; gap: 0; margin: 0; padding: 4px; border: 0; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }

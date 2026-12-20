@@ -4,7 +4,7 @@ description: How Tab Declutter is built. The layer map, the group, undo and shor
 
 # Tab Declutter architecture
 
-Tab Declutter is a Manifest V3 Chrome extension with no backend. A popup and a keyboard shortcut ask the service worker to group tabs. The service worker asks the user's AI provider how to group them, checks the answer, and changes the tab strip. A stored Undo snapshot lets the user attempt to restore the previous layout.
+Tab Declutter is a Manifest V3 Chrome extension with no backend. A popup, a side panel, and a keyboard shortcut ask the service worker to group tabs or edit open groups. The service worker asks the user's AI provider how to group them, checks the answer, and changes the tab strip. A stored Undo snapshot lets the user attempt to restore the previous layout.
 
 This guide covers what the code doesn't make obvious:
 
@@ -12,6 +12,7 @@ This guide covers what the code doesn't make obvious:
 - [Grouping flow](#grouping-flow)
 - [Undo and crash recovery](#undo-and-crash-recovery)
 - [Keyboard shortcut](#keyboard-shortcut)
+- [Side panel (Docked Group Rail)](#side-panel-docked-group-rail)
 - [Privacy boundary](#privacy-boundary)
 - [Lenses and prompts](#lenses-and-prompts)
 - [Where to make common changes](#where-to-make-common-changes)
@@ -26,6 +27,7 @@ The code follows a functional core and imperative shell. Pure logic sits in the 
 flowchart LR
   subgraph UI["UI (extension pages)"]
     popup["popup/Popup.tsx"]
+    panel["sidepanel/SidePanel.tsx"]
     options["options/Options.tsx"]
     runtime["ui/runtime.ts"]
   end
@@ -38,16 +40,18 @@ flowchart LR
     undo["undoLastGrouping"]
     saved["groupWithSavedLens"]
     state["getPopupState"]
+    manage["manage-groups (rail)"]
     ports["ports.ts"]
   end
   subgraph Domain["domain/ (pure)"]
-    d["criteria · tabs · prompt · classification · settings · undo"]
+    d["criteria · tabs · prompt · classification · settings · undo · groups · reconcile"]
   end
   subgraph Adapters["adapters/"]
     chrome["chrome/*"]
     ai["ai/*"]
   end
   popup --> runtime -->|"chrome.runtime.sendMessage"| bg
+  panel --> runtime
   options --> chrome
   bg --> dispatch --> App
   bg -->|"chrome.commands"| saved
@@ -63,15 +67,15 @@ flowchart LR
 | Application | `src/application/` | Use cases. Talk to the world only through the interfaces in `ports.ts`. Tested with in-memory fakes in `application.test.ts`. |
 | Adapters | `src/adapters/` | The only code that calls `chrome.*` or the AI SDK. Each implements one port. |
 | Service worker | `src/background/` | Wires adapters into `AppPorts`, then routes popup messages and shortcut commands to use cases. |
-| UI | `src/popup/`, `src/options/`, `src/ui/` | React. The popup never touches tabs directly. It sends messages through `ui/runtime.ts`. |
+| UI | `src/popup/`, `src/sidepanel/`, `src/options/`, `src/ui/` | React. The popup and side panel never change tabs directly. They send messages through `ui/runtime.ts`. The side panel only subscribes to `chrome.tabs` and `chrome.tabGroups` events to know when to re-read. |
 
-`AppPorts` has six ports: `workspace` (read, group, and restore tabs), `settings`, `undo`, `permission`, `classifier` (the AI call), and `clock`. The clock is a port so that the "last used" rounding in the Session lens stays testable.
+`AppPorts` has seven ports: `workspace` (read, group, and restore tabs), `groups` (read open groups and make direct edits for the side panel), `settings`, `undo`, `permission`, `classifier` (the AI call), and `clock`. The clock is a port so that the "last used" rounding in the Session lens stays testable.
 
 The Options page is an exception. It reads and writes settings, and requests host permissions, directly through `adapters/chrome/chrome-storage.ts` and `chrome-permissions.ts`. Chrome only lets a page request permissions from a user gesture in that page, so this can't go through the service worker. [inferred]
 
 ### Messages between popup and service worker
 
-`application/runtime-messages.ts` defines the only four requests, checked with Zod in `createDispatch`:
+`application/runtime-messages.ts` defines every request, checked with Zod in `createDispatch`:
 
 | Request | Use case |
 | --- | --- |
@@ -79,6 +83,13 @@ The Options page is an exception. It reads and writes settings, and requests hos
 | `select-criterion` | `settings.saveSelectedCriterion`: remembers the lens for next time and for the shortcut |
 | `group-tabs` | `groupCurrentWindow` |
 | `undo` | `undoLastGrouping` |
+| `get-rail-state` | `getRailState`: open groups with duplicate clusters and staleness, lens, configured, canUndo |
+| `focus-tab`, `close-tabs`, `close-group` | direct tab actions from the side panel |
+| `ungroup-groups` | `ungroupGroups`: given groups, or all groups in the window. Undoable |
+| `update-group` | `updateGroup`: rename or recolor. Undoable |
+| `merge-groups` | `mergeGroups`: moves every source tab into the target group. Undoable |
+
+`group-tabs` takes an optional `windowId` because the side panel's window is not always the focused one.
 
 Every response is `{ ok: true, data? }` or `{ ok: false, error: { code, message } }`. Messages are always user-facing sentences, never raw provider errors.
 
@@ -138,7 +149,9 @@ Early exits return an error before any change. The error codes are defined in `d
 
 A model answer with no usable groups isn't an error. It returns `groupCount: 0`, and the popup shows "No clear groups found. Nothing changed."
 
-`chromeWorkspace.apply` first ungroups every affected tab that is already in a group, then creates each planned group. Before each call it re-checks which tabs still exist (`surviving`), because the user can close tabs while the model is thinking.
+The prompt also lists the names of groups already open in the window (`existingGroupNames`, deduplicated by `normalizeGroupTitle`, at most 25) as untrusted JSON, so the model can reuse a name instead of inventing a near-duplicate.
+
+`chromeWorkspace.apply` runs `planWorkspaceChanges` from `domain/reconcile.ts`. A planned group whose normalized name matches an open group reuses it: its new tabs join that group, and it keeps its color. Each open group is reused at most once. Other planned groups are created. Tabs the plan leaves out are ungrouped last. Reused groups are filled before anything is ungrouped, so Chrome never deletes a group that is about to be reused. Before each call it re-checks which tabs still exist (`surviving`), because the user can close tabs while the model is thinking.
 
 ## Undo and crash recovery
 
@@ -185,6 +198,22 @@ With no popup open, the toolbar badge is the only feedback. `adapters/chrome/chr
 
 The badge clears after 4 seconds using `setTimeout`. If the user presses the shortcut again within that window, the earlier timer can clear the newer badge early. [inferred]
 
+## Side panel (Docked Group Rail)
+
+`manifest.config.ts` declares the `sidePanel` permission and `side_panel.default_path`. The popup's **Manage groups** button calls `chrome.sidePanel.open({ windowId })`. Chrome only allows that inside a user gesture, so the popup reads its window ID when it mounts, not in the click handler.
+
+The panel reads its own window with `chrome.windows.getCurrent()` and asks for `get-rail-state`. `domain/groups.ts` derives everything shown:
+
+- **Duplicate clusters.** `detectDuplicateGroupClusters` links two groups when their normalized titles match (case, accents, punctuation, simple plurals, and Session prefixes such as "Yesterday:" ignored) or when they share a dominant host. A dominant host covers at least half of a group's tabs and at least two of them. `twitter.com` folds into `x.com`. Multi-project hosts such as `github.com`, `docs.google.com`, `notion.so`, `figma.com`, and `localhost` never count, because two GitHub-heavy groups are usually different work. Links are transitive (union-find). Each cluster gets a short reason ("Same title" or "Shared domain: x.com") and a merge target: most tabs, then most recently used, then leftmost.
+- **Staleness.** A group is stale when its most recent `lastAccessed` is 3+ days old. Groups with no known time are never stale.
+- **Merge plan.** `planMerge` lists source tabs in strip order and never includes the target's own tabs. `chrome.tabs.group({ groupId })` moves them, and Chrome removes the emptied source groups.
+
+Ungroup, rename, recolor, and merge go through `runUndoableChange` (`application/undoable-change.ts`), the same pending/ready protocol as grouping, so the toast's **Undo** and the header Undo button restore the window. Closing tabs or groups is not undoable: Undo skips closed tabs. Chrome's own "Reopen closed tab" still works.
+
+The panel stays live by listening to `chrome.tabs` and `chrome.tabGroups` events in `sidepanel/client.ts` and re-reading after a 150 ms quiet period, so a merge that fires dozens of events refreshes once.
+
+Everything the panel shows stays on the screen. The only provider call it makes is **Declutter**, which is the normal grouping flow with the saved lens.
+
 ## Privacy boundary
 
 The only data that leaves the browser is the prompt sent to the user's provider. The domain layer builds the prompt, so the whole boundary is testable without Chrome.
@@ -208,6 +237,8 @@ Four steps narrow the data:
 2. **`minimizeUrl`** keeps only origin and path. Credentials, query strings, and fragments are removed. `file:` URLs become `file://local`. Other schemes keep only the scheme.
 3. **`createCandidates`** replaces Chrome tab IDs with references `T1`, `T2` and so on in window order. It rounds `lastAccessed` into coarse buckets with `describeAge` ("just now", "25 min ago", "yesterday"). It maps `openerTabId` to a `T` reference only if the opener is also eligible.
 4. **`visibleFields`** in `domain/prompt.ts` is the gate. Only a criterion with `signals: 'session'` sends `lastUsed` and `openedFrom`. Every other lens, including all custom lenses, sends only `reference`, `title`, and `url`. `domain.test.ts` covers this.
+
+One field is not per tab: the names of groups already open in the window go into the prompt for every lens, so new tabs can join them. Group names are user-chosen or earlier model output and are marked untrusted like titles. `groups.test.ts` covers this.
 
 Other protections:
 
@@ -243,5 +274,7 @@ Lens IDs were renamed in v0.2.0. The project doesn't keep backward compatibility
 | Send a new tab signal to the model | `domain/tabs.ts` (`TabRecord`, `TabCandidate`), `adapters/chrome/chrome-workspace.ts` | `visibleFields` gate, `docs/privacy.md`, the Options privacy note, the store data disclosure |
 | Add a provider | `domain/settings.ts` (`providerKinds`, default base URL), `adapters/ai/create-model.ts` | Options provider list, README provider table |
 | Add a popup action | `application/runtime-messages.ts`, a new use case, `background/dispatch.ts` | `dispatch.test.ts`, `ui/runtime.ts` |
+| Tune duplicate detection or staleness | `domain/groups.ts` | `domain/groups.test.ts` |
+| Add a side panel action | `application/runtime-messages.ts`, `application/manage-groups.ts`, `TabGroupsPort` in `ports.ts`, `adapters/chrome/chrome-tab-groups.ts` | `dispatch.ts`, `SidePanel.test.tsx` |
 | Change shortcut feedback | `adapters/chrome/chrome-badge.ts` | |
 | Change store images | `store-assets/screenshot-src.html`, `tile-src.html` | Run `store-assets/generate.sh` |

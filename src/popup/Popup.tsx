@@ -1,4 +1,4 @@
-import { Check, CircleAlert, LoaderCircle, RotateCcw, Settings } from 'lucide-react'
+import { Check, CircleAlert, LoaderCircle, PanelRight, RotateCcw, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { PopupState } from '../application/get-popup-state'
 import type { GroupingOutcome } from '../application/group-current-window'
@@ -15,6 +15,8 @@ interface PopupApi {
   openOptions(): Promise<void>
   getShortcut(): Promise<string | undefined>
   openShortcutSettings(): Promise<void>
+  getWindowId(): Promise<number>
+  openSidePanel(windowId: number): Promise<void>
 }
 
 type Notice =
@@ -30,6 +32,7 @@ export function Popup({ api = runtimeClient }: { readonly api?: PopupApi }) {
   const [busy, setBusy] = useState<Busy>()
   const [notice, setNotice] = useState<Notice>()
   const [shortcut, setShortcut] = useState<string>()
+  const [windowId, setWindowId] = useState<number>()
 
   const refresh = async () => {
     const response = await api.send({ type: 'get-popup-state' })
@@ -41,7 +44,14 @@ export function Popup({ api = runtimeClient }: { readonly api?: PopupApi }) {
   useEffect(() => {
     void refresh()
     api.getShortcut().then(setShortcut, () => setShortcut(undefined))
+    api.getWindowId().then(setWindowId, () => setWindowId(undefined))
   }, [])
+
+  // Read the window ID up front: awaiting inside the click would lose the user gesture Chrome requires.
+  const openSidePanel = () => {
+    if (windowId === undefined) return
+    void api.openSidePanel(windowId).then(() => window.close(), () => setNotice({ kind: 'error', text: 'Could not open the side panel' }))
+  }
 
   const choose = (id: string) => {
     setSelected(id)
@@ -78,9 +88,14 @@ export function Popup({ api = runtimeClient }: { readonly api?: PopupApi }) {
           <BrandMark size={22} />
           <strong>Tab Declutter</strong>
         </div>
-        <button className="button button-ghost button-icon" onClick={() => void api.openOptions()} aria-label="Settings" title="Settings">
-          <Settings size={16} strokeWidth={1.75} />
-        </button>
+        <div className="popup-header-actions">
+          <button className="button button-ghost button-icon" onClick={openSidePanel} disabled={windowId === undefined} aria-label="Manage groups in the side panel" title="Manage groups">
+            <PanelRight size={16} strokeWidth={1.75} />
+          </button>
+          <button className="button button-ghost button-icon" onClick={() => void api.openOptions()} aria-label="Settings" title="Settings">
+            <Settings size={16} strokeWidth={1.75} />
+          </button>
+        </div>
       </header>
 
       {state && !state.configured && <Setup onOpen={() => void api.openOptions()} />}
@@ -111,6 +126,11 @@ export function Popup({ api = runtimeClient }: { readonly api?: PopupApi }) {
               </button>
             )}
           </div>
+
+          <button className="button button-secondary manage-groups" onClick={openSidePanel} disabled={windowId === undefined}>
+            <PanelRight size={15} strokeWidth={1.75} aria-hidden="true" />
+            Manage groups
+          </button>
 
           <ShortcutHint shortcut={shortcut} onEdit={() => void api.openShortcutSettings()} />
         </>

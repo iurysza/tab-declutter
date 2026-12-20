@@ -2,6 +2,7 @@ import { aiSdkClassifier } from '../adapters/ai/ai-sdk-classifier'
 import { showShortcutResult } from '../adapters/chrome/chrome-badge'
 import { chromePermission } from '../adapters/chrome/chrome-permissions'
 import { chromeSettings, chromeUndo, restrictLocalStorage } from '../adapters/chrome/chrome-storage'
+import { chromeTabGroups } from '../adapters/chrome/chrome-tab-groups'
 import { chromeWorkspace } from '../adapters/chrome/chrome-workspace'
 import type { AppPorts } from '../application/ports'
 import { groupWithSavedLens } from '../application/group-with-saved-lens'
@@ -10,6 +11,7 @@ import { createDispatch } from './dispatch'
 
 const ports: AppPorts = {
   workspace: chromeWorkspace,
+  groups: chromeTabGroups,
   settings: chromeSettings,
   undo: chromeUndo,
   permission: chromePermission,

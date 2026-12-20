@@ -1,6 +1,7 @@
 import type { WorkspacePort } from '../../application/ports'
 import type { GroupingPlan } from '../../domain/classification'
 import { err, ok } from '../../domain/result'
+import { planWorkspaceChanges } from '../../domain/reconcile'
 import { buildRestorePlan } from '../../domain/undo'
 import type { GroupColor, TabRecord, WindowSnapshot } from '../../domain/tabs'
 
@@ -30,9 +31,9 @@ function nonEmpty(ids: number[]): [number, ...number[]] {
 }
 
 export const chromeWorkspace: WorkspacePort = {
-  async capture() {
+  async capture(windowId) {
     try {
-      const tabs = (await chrome.tabs.query({ currentWindow: true })).flatMap((tab) => { const record = toRecord(tab); return record ? [record] : [] })
+      const tabs = (await chrome.tabs.query(windowId === undefined ? { currentWindow: true } : { windowId })).flatMap((tab) => { const record = toRecord(tab); return record ? [record] : [] })
       if (!tabs[0]) return failure('Could not read tabs in this window')
       const rawGroups = await chrome.tabGroups.query({ windowId: tabs[0].windowId })
       const groups = rawGroups.map((group) => ({
@@ -48,15 +49,20 @@ export const chromeWorkspace: WorkspacePort = {
 
   async apply(plan: GroupingPlan, snapshot: WindowSnapshot) {
     try {
-      const affected = await surviving([...plan.groups.flatMap((group) => group.tabIds), ...plan.ungroupedTabIds])
-      const currentlyGrouped = snapshot.tabs.filter((tab) => affected.includes(tab.id) && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE).map((tab) => tab.id)
-      if (currentlyGrouped.length) await chrome.tabs.ungroup(nonEmpty(currentlyGrouped))
-      for (const group of plan.groups) {
+      const changes = planWorkspaceChanges(plan, snapshot)
+      for (const group of changes.reuse) {
+        const tabIds = await surviving(group.addTabIds)
+        if (tabIds.length) await chrome.tabs.group({ groupId: group.groupId, tabIds: nonEmpty(tabIds) })
+        await chrome.tabGroups.update(group.groupId, { title: group.name, collapsed: false })
+      }
+      for (const group of changes.create) {
         const tabIds = await surviving(group.tabIds)
         if (tabIds.length < 2) continue
         const groupId = await chrome.tabs.group({ tabIds: nonEmpty(tabIds), createProperties: { windowId: snapshot.windowId } })
         await chrome.tabGroups.update(groupId!, { title: group.name, color: group.color, collapsed: false })
       }
+      const ungroup = await surviving(changes.ungroupTabIds)
+      if (ungroup.length) await chrome.tabs.ungroup(nonEmpty(ungroup))
       return ok(undefined)
     } catch { return failure('Tabs could not be grouped. Use Undo to restore them') }
   },

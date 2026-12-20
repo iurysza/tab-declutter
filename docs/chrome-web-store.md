@@ -87,7 +87,7 @@ Editable sources and a generation script are in `store-assets/`.
 
 ### Single purpose
 
-> Organize tabs in the active Chrome window into named groups using a user-configured AI provider, with one-step Undo.
+> Organize tabs in the active Chrome window into named groups using a user-configured AI provider, with one-step Undo, and manage those groups from a side panel.
 
 ### Permission justifications
 
@@ -97,7 +97,11 @@ Editable sources and a generation script are in `store-assets/`.
 
 **`tabGroups`**
 
-> Creates and names Chrome tab groups, reads existing group metadata, and restores group title, color, collapsed state, and membership during Undo.
+> Creates and names Chrome tab groups, reads existing group metadata, merges, renames, recolors, and ungroups groups from the side panel, and restores group title, color, collapsed state, and membership during Undo.
+
+**`sidePanel`**
+
+> Shows the **Manage groups** side panel, a narrow list of the tab groups open in the current window. From it the user can jump to a tab, close tabs or groups, rename, recolor, ungroup, and merge duplicate groups. The panel opens only when the user selects **Manage groups** in the popup or opens it from Chrome's side panel menu.
 
 **`storage`**
 
@@ -115,7 +119,7 @@ Select **No, I am not using remote code**. Provider responses are treated as unt
 
 Disclose at least:
 
-- **Web history:** eligible tab titles and trimmed URLs are sent directly to the AI provider you selected so it can suggest groups. With the Session lens, a rounded last-used time and the opener tab's temporary reference are also sent.
+- **Web history:** eligible tab titles and trimmed URLs, plus the names of tab groups already open in the window, are sent directly to the AI provider you selected so it can suggest groups. With the Session lens, a rounded last-used time and the opener tab's temporary reference are also sent.
 - **Authentication information:** your provider API key is stored in `chrome.storage.local` and is sent only to authenticate requests to that provider.
 - **User-provided content:** custom lens names and instructions are sent as part of the grouping request.
 

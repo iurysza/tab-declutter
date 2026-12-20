@@ -7,7 +7,7 @@ export default defineManifest({
   description: 'AI tab groups for Chrome, with your own API key. Pick a lens, group in one click, undo in one click.',
   version: '0.2.0',
   minimum_chrome_version: '140',
-  permissions: ['tabs', 'tabGroups', 'storage'],
+  permissions: ['tabs', 'tabGroups', 'storage', 'sidePanel'],
   optional_host_permissions: ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*', 'http://[::1]/*'],
   background: {
     service_worker: 'src/background/index.ts',
@@ -27,6 +27,9 @@ export default defineManifest({
       suggested_key: { default: 'Alt+Shift+G' },
       description: 'Group tabs with your last-used lens',
     },
+  },
+  side_panel: {
+    default_path: 'src/sidepanel/index.html',
   },
   options_ui: {
     page: 'src/options/index.html',

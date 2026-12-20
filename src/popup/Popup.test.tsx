@@ -22,6 +22,8 @@ function api(overrides: { configured?: boolean; selectedCriterion?: string; canU
     openOptions: vi.fn(async () => {}),
     getShortcut: vi.fn(async () => overrides.shortcut),
     openShortcutSettings: vi.fn(async () => {}),
+    getWindowId: vi.fn(async () => 7),
+    openSidePanel: vi.fn(async () => {}),
   }
 }
 
@@ -65,4 +67,15 @@ it('directs an unconfigured user to settings', async () => {
   render(<Popup api={client} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Open settings' }))
   expect(client.openOptions).toHaveBeenCalled()
+})
+
+it('opens the side panel for the current window', async () => {
+  const client = api()
+  const close = vi.spyOn(window, 'close').mockImplementation(() => {})
+  render(<Popup api={client} />)
+  const button = await screen.findByRole('button', { name: 'Manage groups' })
+  await vi.waitFor(() => expect(button).toBeEnabled())
+  await userEvent.click(button)
+  expect(client.openSidePanel).toHaveBeenCalledWith(7)
+  await vi.waitFor(() => expect(close).toHaveBeenCalled())
 })

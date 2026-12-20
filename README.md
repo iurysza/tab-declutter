@@ -36,6 +36,8 @@ You can also write your own lens in Settings.
 - **Undo** restores the previous order, groups, names, colors, and collapsed state for tabs that still exist.
 - **Keyboard shortcut:** press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> (<kbd>⌥⇧G</kbd> on macOS) to group with your last-used lens without opening the popup. The toolbar badge shows progress and the number of groups made. Change the shortcut at `chrome://extensions/shortcuts`.
 - Pinned and split-view tabs stay where they are. Tabs that don't clearly fit stay ungrouped.
+- **Manage groups** opens a side panel that stays beside the page. It flags duplicate groups (same name, or the same main site such as `mail.google.com`) and merges them in one click. It also splits groups into active and stale (unused for 3+ days), and lets you peek into a group to jump to a tab, close it, rename, recolor, merge, ungroup, or close the group.
+- Grouping again reuses groups that are already open when the model picks the same name, so you don't end up with two "Manage email" groups.
 
 ## Install
 
@@ -85,6 +87,7 @@ A grouping request sends:
 
 - the lens name and instruction;
 - each eligible tab's title and URL, with credentials, query strings, fragments, and local file paths removed;
+- the names of tab groups already open in the window, so new tabs can join them instead of duplicating them;
 - a temporary reference such as `T1` instead of Chrome's tab ID;
 - for the **Session** lens only: a rounded time since each tab was last used, such as "25 min ago", and which tab opened it, as a `T` reference.
 
@@ -96,6 +99,7 @@ Permissions:
 
 - `tabs` reads and organizes tabs in the active window.
 - `tabGroups` creates, names, and restores groups.
+- `sidePanel` shows the **Manage groups** side panel.
 - `storage` keeps settings and one Undo snapshot.
 
 Read the full [privacy policy](docs/privacy.md).

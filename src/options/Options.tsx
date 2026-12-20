@@ -217,6 +217,7 @@ function PrivacyNote() {
           <li>Tab titles</li>
           <li>Tab URLs, without query strings or fragments</li>
           <li>The lens instruction you picked</li>
+          <li>Names of tab groups already open in the window</li>
           <li>Session lens only: roughly when each tab was last used, and which tab opened it</li>
         </ul>
       </div>
