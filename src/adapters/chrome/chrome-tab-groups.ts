@@ -26,14 +26,15 @@ function toOpenTab(tab: chrome.tabs.Tab): OpenTab | undefined {
 }
 
 export const chromeTabGroups: TabGroupsPort = {
-  async read(windowId) {
+  async read() {
     try {
-      const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowId }), chrome.tabGroups.query({ windowId })])
-      const ordered = [...tabs].sort((a, b) => a.index - b.index)
+      const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), chrome.tabGroups.query({})])
+      const ordered = [...tabs].sort((a, b) => a.windowId - b.windowId || a.index - b.index)
       const firstIndex = (groupId: number) => ordered.findIndex((tab) => tab.groupId === groupId)
       const open: OpenGroup[] = groups
         .map((group) => ({
           id: group.id,
+          windowId: group.windowId,
           title: group.title ?? '',
           color: group.color as GroupColor,
           collapsed: group.collapsed,
@@ -42,7 +43,7 @@ export const chromeTabGroups: TabGroupsPort = {
         .filter((group) => group.tabs.length > 0)
         .sort((a, b) => firstIndex(a.id) - firstIndex(b.id))
       return ok(open)
-    } catch { return failure('Could not read tab groups in this window') }
+    } catch { return failure('Could not read open tab groups') }
   },
 
   async focusTab(tabId) {
@@ -79,7 +80,12 @@ export const chromeTabGroups: TabGroupsPort = {
   async moveTabsToGroup(groupId, tabIds) {
     try {
       const live = await surviving(tabIds)
-      if (live.length) await chrome.tabs.group({ groupId, tabIds: nonEmpty(live) })
+      if (!live.length) return ok(undefined)
+      // chrome.tabs.group cannot pull tabs across windows, so bring strays to the target window first.
+      const { windowId } = await chrome.tabGroups.get(groupId)
+      const tabs = await Promise.all(live.map((id) => chrome.tabs.get(id)))
+      for (const tab of tabs) if (tab.windowId !== windowId) await chrome.tabs.move(tab.id!, { windowId, index: -1 })
+      await chrome.tabs.group({ groupId, tabIds: nonEmpty(live) })
       return ok(undefined)
     } catch { return failure('Groups could not be merged') }
   },

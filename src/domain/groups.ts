@@ -11,9 +11,11 @@ export interface OpenTab {
   readonly active: boolean
 }
 
-/** An open tab group in one window, with its tabs in strip order. */
+/** An open tab group, with its tabs in strip order. */
 export interface OpenGroup {
   readonly id: number
+  /** Chrome window that holds the group. */
+  readonly windowId: number
   readonly title: string
   readonly color: GroupColor
   readonly collapsed: boolean
@@ -23,7 +25,7 @@ export interface OpenGroup {
 /** Two or more open groups that look like the same thing and are worth merging. */
 export interface DuplicateCluster {
   readonly id: string
-  /** Group IDs in strip order. */
+  /** Group IDs in rail order: the panel window first, then strip order. */
   readonly groupIds: readonly number[]
   /** Short human reason such as "Same title" or "Shared domain: x.com". */
   readonly reason: string
@@ -36,17 +38,22 @@ export interface RailGroup extends OpenGroup {
   readonly lastUsed?: number
   readonly stale: boolean
   readonly clusterId?: string
+  /** 1 for the panel's own window, then 2, 3, … for other windows in window order. */
+  readonly windowNumber: number
 }
 
 export interface RailView {
+  /** Groups ordered by window: the panel's window first, then other windows in window order, each in strip order. */
   readonly groups: readonly RailGroup[]
   readonly clusters: readonly DuplicateCluster[]
+  /** Distinct windows that hold at least one open group. */
+  readonly windowCount: number
 }
 
 export interface MergePlan {
   readonly targetGroupId: number
   readonly sourceGroupIds: readonly number[]
-  /** Tabs to move into the target, in strip order. Never includes tabs already in the target. */
+  /** Tabs to move into the target, in rail order. Never includes tabs already in the target. */
   readonly tabIds: readonly number[]
 }
 
@@ -118,7 +125,7 @@ export function isStale(group: OpenGroup, now: number): boolean {
   return lastUsed !== undefined && now - lastUsed >= staleAfterMs
 }
 
-/** Survivor of a merge: most tabs, then most recently used, then leftmost. */
+/** Survivor of a merge: most tabs, then most recently used, then first in rail order. */
 export function chooseMergeTarget(groups: readonly OpenGroup[]): OpenGroup | undefined {
   return groups.reduce<OpenGroup | undefined>((best, group) => {
     if (!best) return group
@@ -175,25 +182,40 @@ export function detectDuplicateGroupClusters(groups: readonly OpenGroup[]): read
     }))
 }
 
-/** Everything the rail needs to know about each open group, derived without Chrome. */
-export function buildRailView(groups: readonly OpenGroup[], now: number): RailView {
-  const clusters = detectDuplicateGroupClusters(groups)
+/**
+ * Window numbers for the rail: the panel's window is 1, other windows follow in
+ * ascending Chrome window ID, which is the order Chrome opened them.
+ */
+export function windowNumbers(groups: readonly OpenGroup[], currentWindowId: number): ReadonlyMap<number, number> {
+  const others = [...new Set(groups.map((group) => group.windowId))].filter((id) => id !== currentWindowId).sort((a, b) => a - b)
+  return new Map([[currentWindowId, 1], ...others.map((id, index) => [id, index + 2] as const)])
+}
+
+/** Everything the rail needs to know about each open group, across all windows, derived without Chrome. */
+export function buildRailView(groups: readonly OpenGroup[], now: number, currentWindowId: number): RailView {
+  const numbers = windowNumbers(groups, currentWindowId)
+  const numberOf = (group: OpenGroup) => numbers.get(group.windowId)!
+  // Stable sort keeps strip order inside a window, and makes merge ties prefer the panel's window.
+  const ordered = [...groups].sort((a, b) => numberOf(a) - numberOf(b))
+  const clusters = detectDuplicateGroupClusters(ordered)
   const clusterByGroup = new Map(clusters.flatMap((cluster) => cluster.groupIds.map((id) => [id, cluster.id] as const)))
   return {
     clusters,
-    groups: groups.map((group) => {
+    windowCount: new Set(groups.map((group) => group.windowId)).size,
+    groups: ordered.map((group) => {
       const lastUsed = groupLastUsed(group)
       const clusterId = clusterByGroup.get(group.id)
-      return { ...group, ...(lastUsed !== undefined ? { lastUsed } : {}), stale: isStale(group, now), ...(clusterId ? { clusterId } : {}) }
+      return { ...group, ...(lastUsed !== undefined ? { lastUsed } : {}), stale: isStale(group, now), ...(clusterId ? { clusterId } : {}), windowNumber: numberOf(group) }
     }),
   }
 }
 
-/** Active groups keep strip order; stale groups list the oldest first. */
+/** Both sections list the panel's window first, then other windows. Inside a window, active groups keep strip order and stale groups list the oldest first. */
 export function partitionRail(groups: readonly RailGroup[]): { readonly active: readonly RailGroup[]; readonly stale: readonly RailGroup[] } {
+  const byWindow = (a: RailGroup, b: RailGroup) => a.windowNumber - b.windowNumber
   return {
-    active: groups.filter((group) => !group.stale),
-    stale: groups.filter((group) => group.stale).sort((a, b) => (a.lastUsed ?? 0) - (b.lastUsed ?? 0)),
+    active: groups.filter((group) => !group.stale).sort(byWindow),
+    stale: groups.filter((group) => group.stale).sort((a, b) => byWindow(a, b) || (a.lastUsed ?? 0) - (b.lastUsed ?? 0)),
   }
 }
 

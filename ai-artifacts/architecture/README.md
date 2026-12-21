@@ -67,9 +67,9 @@ flowchart LR
 | Application | `src/application/` | Use cases. Talk to the world only through the interfaces in `ports.ts`. Tested with in-memory fakes in `application.test.ts`. |
 | Adapters | `src/adapters/` | The only code that calls `chrome.*` or the AI SDK. Each implements one port. |
 | Service worker | `src/background/` | Wires adapters into `AppPorts`, then routes popup messages and shortcut commands to use cases. |
-| UI | `src/popup/`, `src/sidepanel/`, `src/options/`, `src/ui/` | React. The popup and side panel never change tabs directly. They send messages through `ui/runtime.ts`. The side panel only subscribes to `chrome.tabs` and `chrome.tabGroups` events to know when to re-read. |
+| UI | `src/popup/`, `src/sidepanel/`, `src/options/`, `src/ui/` | React. The popup and side panel never change tabs directly. They send messages through `ui/runtime.ts`. The side panel only subscribes to `chrome.tabs`, `chrome.tabGroups`, and `chrome.windows` events to know when to re-read. |
 
-`AppPorts` has seven ports: `workspace` (read, group, and restore tabs), `groups` (read open groups and make direct edits for the side panel), `settings`, `undo`, `permission`, `classifier` (the AI call), and `clock`. The clock is a port so that the "last used" rounding in the Session lens stays testable.
+`AppPorts` has seven ports: `workspace` (read, group, and restore tabs in one window), `groups` (read open groups in every window and make direct edits for the side panel), `settings`, `undo`, `permission`, `classifier` (the AI call), and `clock`. The clock is a port so that the "last used" rounding in the Session lens stays testable.
 
 The Options page is an exception. It reads and writes settings, and requests host permissions, directly through `adapters/chrome/chrome-storage.ts` and `chrome-permissions.ts`. Chrome only lets a page request permissions from a user gesture in that page, so this can't go through the service worker. [inferred]
 
@@ -83,13 +83,13 @@ The Options page is an exception. It reads and writes settings, and requests hos
 | `select-criterion` | `settings.saveSelectedCriterion`: remembers the lens for next time and for the shortcut |
 | `group-tabs` | `groupCurrentWindow` |
 | `undo` | `undoLastGrouping` |
-| `get-rail-state` | `getRailState`: open groups with duplicate clusters and staleness, lens, configured, canUndo |
+| `get-rail-state` | `getRailState`: open groups in every window with window numbers, duplicate clusters, staleness, window count, lens, configured, canUndo |
 | `focus-tab`, `close-tabs`, `close-group` | direct tab actions from the side panel |
-| `ungroup-groups` | `ungroupGroups`: given groups, or all groups in the window. Undoable |
+| `ungroup-groups` | `ungroupGroups`: given groups, or every group in every window. Undoable |
 | `update-group` | `updateGroup`: rename or recolor. Undoable |
-| `merge-groups` | `mergeGroups`: moves every source tab into the target group. Undoable |
+| `merge-groups` | `mergeGroups`: moves every source tab into the target group, across windows if needed. Undoable |
 
-`group-tabs` takes an optional `windowId` because the side panel's window is not always the focused one.
+`group-tabs` takes an optional `windowId` because the side panel's window is not always the focused one. `get-rail-state` takes the panel's `windowId` so the rail knows which groups are local. The edit messages carry only group IDs: the use case looks each group up in the all-windows read and acts on that group's own window.
 
 Every response is `{ ok: true, data? }` or `{ ok: false, error: { code, message } }`. Messages are always user-facing sentences, never raw provider errors.
 
@@ -155,7 +155,7 @@ The prompt also lists the names of groups already open in the window (`existingG
 
 ## Undo and crash recovery
 
-`UndoRecord` in `application/ports.ts` has two phases:
+`UndoRecord` in `application/ports.ts` holds one `WindowSnapshot` per window the change touched. Grouping and single-window rail edits store one. A cross-window merge, or Ungroup all across several windows, stores one per window, and Undo restores each in turn. The record has two phases:
 
 ```mermaid
 stateDiagram-v2
@@ -176,7 +176,7 @@ stateDiagram-v2
 - **Only one level.** A successful grouping replaces the ready snapshot.
 - **If restore fails during a rollback**, the pending record stays. The user gets an error, and Undo can try again.
 
-`chromeWorkspace.restore` uses `buildRestorePlan` from `domain/undo.ts`. It ungroups the affected tabs, moves each surviving tab back to its saved index, and rebuilds each old group with its title, color, and collapsed state. Closed tabs are skipped. The result is best-effort if tabs moved or opened in the meantime.
+`chromeWorkspace.restore` uses `buildRestorePlan` from `domain/undo.ts`. It ungroups the affected tabs wherever they are now, moves each surviving tab back to its saved window and index, and rebuilds each old group with its title, color, and collapsed state. If a cross-window merge emptied and closed the saved window, restore opens a new unfocused window seeded with the first surviving tab. Closed tabs are skipped. The result is best-effort if tabs moved or opened in the meantime.
 
 [inferred] No lock serializes `groupCurrentWindow` and `undoLastGrouping` across popup messages and shortcut commands. Both read and write the same `chrome.storage.session` Undo record. The recovery sequence above describes one operation at a time; overlapping operations can replace each other's snapshots. The tests cover sequential calls, not overlapping ones.
 
@@ -202,15 +202,17 @@ The badge clears after 4 seconds using `setTimeout`. If the user presses the sho
 
 `manifest.config.ts` declares the `sidePanel` permission and `side_panel.default_path`. The popup's **Manage groups** button calls `chrome.sidePanel.open({ windowId })`. Chrome only allows that inside a user gesture, so the popup reads its window ID when it mounts, not in the click handler.
 
-The panel reads its own window with `chrome.windows.getCurrent()` and asks for `get-rail-state`. `domain/groups.ts` derives everything shown:
+The panel reads its own window with `chrome.windows.getCurrent()` and asks for `get-rail-state`. The rail lists open groups in **every** normal window (`chrome.tabs.query({ windowType: 'normal' })` plus `chrome.tabGroups.query({})`). **Declutter** stays scoped to the panel's window. `domain/groups.ts` derives everything shown:
 
-- **Duplicate clusters.** `detectDuplicateGroupClusters` links two groups when their normalized titles match (case, accents, punctuation, simple plurals, and Session prefixes such as "Yesterday:" ignored) or when they share a dominant host. A dominant host covers at least half of a group's tabs and at least two of them. `twitter.com` folds into `x.com`. Multi-project hosts such as `github.com`, `docs.google.com`, `notion.so`, `figma.com`, and `localhost` never count, because two GitHub-heavy groups are usually different work. Links are transitive (union-find). Each cluster gets a short reason ("Same title" or "Shared domain: x.com") and a merge target: most tabs, then most recently used, then leftmost.
+- **Window order.** `buildRailView(groups, now, currentWindowId)` numbers the panel's window 1 and other windows 2, 3, … by ascending Chrome window ID (creation order). Active and Stale both list the panel's window first, then other windows. Inside a window, Active keeps strip order and Stale lists the oldest first. `windowCount` counts windows that hold a group; the header appends "· K windows" when it is above 1. Groups outside the panel's window carry a "Window N" badge on the pill, the merge list, and the peek card, because opening one of their tabs switches windows (`focusTab` focuses both the tab and its window).
+
+- **Duplicate clusters.** Clusters span windows. `detectDuplicateGroupClusters` links two groups when their normalized titles match (case, accents, punctuation, simple plurals, and Session prefixes such as "Yesterday:" ignored) or when they share a dominant host. A dominant host covers at least half of a group's tabs and at least two of them. `twitter.com` folds into `x.com`. Multi-project hosts such as `github.com`, `docs.google.com`, `notion.so`, `figma.com`, and `localhost` never count, because two GitHub-heavy groups are usually different work. Links are transitive (union-find). Each cluster gets a short reason ("Same title" or "Shared domain: x.com") and a merge target: most tabs, then most recently used, then first in rail order, so ties stay in the panel's window.
 - **Staleness.** A group is stale when its most recent `lastAccessed` is 3+ days old. Groups with no known time are never stale.
-- **Merge plan.** `planMerge` lists source tabs in strip order and never includes the target's own tabs. `chrome.tabs.group({ groupId })` moves them, and Chrome removes the emptied source groups.
+- **Merge plan.** `planMerge` lists source tabs in rail order and never includes the target's own tabs. `chrome.tabs.group({ groupId })` can't pull tabs across windows, so `chromeTabGroups.moveTabsToGroup` reads the target's window with `chrome.tabGroups.get`, moves stray tabs there with `chrome.tabs.move(id, { windowId, index: -1 })`, then groups them. Chrome removes the emptied source groups, and closes a source window left with no tabs.
 
-Ungroup, rename, recolor, and merge go through `runUndoableChange` (`application/undoable-change.ts`), the same pending/ready protocol as grouping, so the toast's **Undo** and the header Undo button restore the window. Closing tabs or groups is not undoable: Undo skips closed tabs. Chrome's own "Reopen closed tab" still works.
+Ungroup, rename, recolor, and merge go through `runUndoableChange` (`application/undoable-change.ts`), the same pending/ready protocol as grouping, so the toast's **Undo** and the header Undo button restore every window the change touched. Closing tabs or groups is not undoable: Undo skips closed tabs. Chrome's own "Reopen closed tab" still works.
 
-The panel stays live by listening to `chrome.tabs` and `chrome.tabGroups` events in `sidepanel/client.ts` and re-reading after a 150 ms quiet period, so a merge that fires dozens of events refreshes once.
+The panel stays live by listening to `chrome.tabs`, `chrome.tabGroups`, and `chrome.windows.onCreated`/`onRemoved` events in `sidepanel/client.ts` and re-reading after a 150 ms quiet period, so a merge that fires dozens of events refreshes once.
 
 Everything the panel shows stays on the screen. The only provider call it makes is **Declutter**, which is the normal grouping flow with the saved lens.
 

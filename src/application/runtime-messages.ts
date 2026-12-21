@@ -12,10 +12,10 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('get-rail-state'), windowId }),
   z.object({ type: z.literal('focus-tab'), tabId: id }),
   z.object({ type: z.literal('close-tabs'), tabIds: z.array(id).min(1) }),
-  z.object({ type: z.literal('close-group'), windowId, groupId: id }),
-  z.object({ type: z.literal('ungroup-groups'), windowId, groupIds: z.array(id).min(1).optional() }),
-  z.object({ type: z.literal('update-group'), windowId, groupId: id, title: z.string().max(200).optional(), color: z.enum(groupColors).optional() }),
-  z.object({ type: z.literal('merge-groups'), windowId, targetGroupId: id, sourceGroupIds: z.array(id).min(1) }),
+  z.object({ type: z.literal('close-group'), groupId: id }),
+  z.object({ type: z.literal('ungroup-groups'), groupIds: z.array(id).min(1).optional() }),
+  z.object({ type: z.literal('update-group'), groupId: id, title: z.string().max(200).optional(), color: z.enum(groupColors).optional() }),
+  z.object({ type: z.literal('merge-groups'), targetGroupId: id, sourceGroupIds: z.array(id).min(1) }),
 ])
 export type RuntimeRequest = z.infer<typeof requestSchema>
 export type RuntimeResponse =

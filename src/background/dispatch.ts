@@ -21,13 +21,13 @@ async function route(ports: AppPorts, request: RuntimeRequest): Promise<RuntimeR
     case 'get-rail-state': return respond(await getRailState(ports, request.windowId))
     case 'focus-tab': return respond(await focusTab(ports, request.tabId))
     case 'close-tabs': return respond(await closeTabs(ports, request.tabIds))
-    case 'close-group': return respond(await closeGroup(ports, request.windowId, request.groupId))
-    case 'ungroup-groups': return respond(await ungroupGroups(ports, request.windowId, request.groupIds))
-    case 'update-group': return respond(await updateGroup(ports, request.windowId, request.groupId, {
+    case 'close-group': return respond(await closeGroup(ports, request.groupId))
+    case 'ungroup-groups': return respond(await ungroupGroups(ports, request.groupIds))
+    case 'update-group': return respond(await updateGroup(ports, request.groupId, {
       ...(request.title !== undefined ? { title: request.title } : {}),
       ...(request.color ? { color: request.color } : {}),
     }))
-    case 'merge-groups': return respond(await mergeGroups(ports, request.windowId, request.targetGroupId, request.sourceGroupIds))
+    case 'merge-groups': return respond(await mergeGroups(ports, request.targetGroupId, request.sourceGroupIds))
   }
 }
 

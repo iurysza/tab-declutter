@@ -25,6 +25,21 @@ async function surviving(ids: readonly number[]): Promise<number[]> {
   const values = await Promise.all(ids.map(async (id) => { try { await chrome.tabs.get(id); return id } catch { return undefined } }))
   return values.filter((id): id is number => id !== undefined)
 }
+async function liveTabs(ids: readonly number[]): Promise<ReadonlyMap<number, chrome.tabs.Tab>> {
+  const tabs = await Promise.all(ids.map(async (id) => { try { return await chrome.tabs.get(id) } catch { return undefined } }))
+  return new Map(tabs.flatMap((tab) => (tab?.id === undefined ? [] : [[tab.id, tab] as const])))
+}
+/** The snapshot's window, or a new unfocused one seeded with a surviving tab when that window has closed. */
+async function openWindow(windowId: number, seedTabId: number): Promise<number> {
+  try {
+    await chrome.windows.get(windowId)
+    return windowId
+  } catch {
+    const created = await chrome.windows.create({ tabId: seedTabId, focused: false })
+    if (created?.id === undefined) throw new Error('Could not reopen the window')
+    return created.id
+  }
+}
 function nonEmpty(ids: number[]): [number, ...number[]] {
   if (ids.length === 0) throw new Error('Expected at least one tab')
   return ids as [number, ...number[]]
@@ -69,17 +84,19 @@ export const chromeWorkspace: WorkspacePort = {
 
   async restore(snapshot: WindowSnapshot) {
     try {
-      const live = new Set(await surviving(snapshot.tabs.map((tab) => tab.id)))
-      const plan = buildRestorePlan(snapshot, live)
-      const current = await chrome.tabs.query({ windowId: snapshot.windowId })
-      const grouped = current.filter((tab) => tab.id !== undefined && plan.orderedTabIds.includes(tab.id) && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE).flatMap((tab) => tab.id ?? [])
+      const live = await liveTabs(snapshot.tabs.map((tab) => tab.id))
+      const plan = buildRestorePlan(snapshot, new Set(live.keys()))
+      if (!plan.orderedTabIds.length) return ok(undefined)
+      // A cross-window merge can move tabs out of this window, or empty and close it.
+      const grouped = plan.orderedTabIds.filter((id) => live.get(id)!.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE)
       if (grouped.length) await chrome.tabs.ungroup(nonEmpty(grouped))
+      const windowId = await openWindow(snapshot.windowId, plan.orderedTabIds[0])
       const byId = new Map(snapshot.tabs.map((tab) => [tab.id, tab]))
-      for (const id of plan.orderedTabIds) await chrome.tabs.move(id, { index: byId.get(id)!.index })
+      for (const id of plan.orderedTabIds) await chrome.tabs.move(id, { windowId, index: byId.get(id)!.index })
       for (const group of plan.groups) {
         const tabIds = await surviving(group.tabIds)
         if (!tabIds.length) continue
-        const groupId = await chrome.tabs.group({ tabIds: nonEmpty(tabIds), createProperties: { windowId: snapshot.windowId } })
+        const groupId = await chrome.tabs.group({ tabIds: nonEmpty(tabIds), createProperties: { windowId } })
         await chrome.tabGroups.update(groupId!, { title: group.title, color: group.color, collapsed: group.collapsed })
       }
       return ok(undefined)

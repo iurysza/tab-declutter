@@ -12,8 +12,8 @@ import type { WindowSnapshot } from './tabs'
 const day = 86_400_000
 const now = 100 * day
 let nextTab = 1
-function group(id: number, title: string, urls: readonly string[], ageDays = 0, color: OpenGroup['color'] = 'blue'): OpenGroup {
-  return { id, title, color, collapsed: false, tabs: urls.map((url, index) => ({ id: nextTab++, title: `${title} ${index}`, url, active: false, lastAccessed: now - ageDays * day })) }
+function group(id: number, title: string, urls: readonly string[], ageDays = 0, color: OpenGroup['color'] = 'blue', windowId = 1): OpenGroup {
+  return { id, windowId, title, color, collapsed: false, tabs: urls.map((url, index) => ({ id: nextTab++, title: `${title} ${index}`, url, active: false, lastAccessed: now - ageDays * day })) }
 }
 
 describe('group titles and hosts', () => {
@@ -94,11 +94,44 @@ describe('staleness and rail view', () => {
   it('annotates clusters and sorts stale groups oldest first', () => {
     const view = buildRailView([
       group(1, 'Email', ['https://a.test'], 4), group(2, 'email', ['https://b.test'], 1), group(3, 'Flat search', ['https://c.test'], 9),
-    ], now)
+    ], now, 1)
     expect(view.groups.map((item) => item.clusterId)).toEqual(['dup-1-2', 'dup-1-2', undefined])
+    expect(view.windowCount).toBe(1)
     const { active, stale } = partitionRail(view.groups)
     expect(active.map((item) => item.id)).toEqual([2])
     expect(stale.map((item) => item.id)).toEqual([3, 1])
+  })
+
+  it('lists the panel window first, then other windows in window order, and counts windows', () => {
+    const view = buildRailView([
+      group(1, 'Taxes', ['https://elster.de'], 0, 'blue', 9),
+      group(2, 'Trip', ['https://a.test'], 0, 'blue', 5),
+      group(3, 'Old trip', ['https://b.test'], 5, 'blue', 9),
+      group(4, 'Ship feature', ['https://c.test'], 0, 'blue', 7),
+      group(5, 'Recipes', ['https://d.test'], 0, 'blue', 7),
+      group(6, 'Old flats', ['https://e.test'], 8, 'blue', 7),
+      group(7, 'Older flats', ['https://f.test'], 9, 'blue', 5),
+    ], now, 7)
+    expect(view.windowCount).toBe(3)
+    expect(view.groups.map((item) => [item.id, item.windowNumber])).toEqual([[4, 1], [5, 1], [6, 1], [2, 2], [7, 2], [1, 3], [3, 3]])
+    const { active, stale } = partitionRail(view.groups)
+    expect(active.map((item) => item.id)).toEqual([4, 5, 2, 1])
+    expect(stale.map((item) => item.id)).toEqual([6, 7, 3])
+  })
+
+  it('catches duplicates across windows and prefers the panel window on ties', () => {
+    const view = buildRailView([
+      group(1, 'Manage email', ['https://a.test', 'https://b.test'], 0, 'blue', 2),
+      group(2, 'manage email', ['https://c.test', 'https://d.test'], 0, 'red', 8),
+    ], now, 8)
+    expect(view.clusters).toEqual([{ id: 'dup-2-1', groupIds: [2, 1], reason: 'Same title', targetGroupId: 2 }])
+    expect(planMerge(view.groups, 2, [1])?.tabIds).toEqual(view.groups[1].tabs.map((tab) => tab.id))
+  })
+
+  it('numbers the panel window 1 even when it has no groups', () => {
+    const view = buildRailView([group(1, 'A', ['https://a.test'], 0, 'blue', 4)], now, 3)
+    expect(view.groups[0].windowNumber).toBe(2)
+    expect(view.windowCount).toBe(1)
   })
 
   it('filters by group title, tab title, and host', () => {

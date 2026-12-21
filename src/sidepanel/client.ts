@@ -5,7 +5,7 @@ export interface SidePanelApi {
   send(request: RuntimeRequest): Promise<RuntimeResponse>
   /** The window this panel is docked in. */
   getWindowId(): Promise<number>
-  /** Calls back after tab or group changes settle. Returns an unsubscribe function. */
+  /** Calls back after tab, group, or window changes settle in any window. Returns an unsubscribe function. */
   subscribe(onChange: () => void): () => void
   openOptions(): Promise<void>
 }
@@ -26,6 +26,7 @@ function subscribe(onChange: () => void): () => void {
     chrome.tabs.onCreated, chrome.tabs.onRemoved, chrome.tabs.onUpdated, chrome.tabs.onMoved,
     chrome.tabs.onAttached, chrome.tabs.onDetached, chrome.tabs.onActivated,
     chrome.tabGroups.onCreated, chrome.tabGroups.onRemoved, chrome.tabGroups.onUpdated, chrome.tabGroups.onMoved,
+    chrome.windows.onCreated, chrome.windows.onRemoved,
   ] as const
   for (const event of events) (event as chrome.events.Event<() => void>).addListener(schedule)
   return () => {

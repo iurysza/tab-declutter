@@ -1,4 +1,4 @@
-import { ChevronRight, CircleAlert, Copy, LoaderCircle, Merge, Palette, Pencil, Search, Settings, Sparkles, Undo2, Ungroup, X } from 'lucide-react'
+import { AppWindow, ChevronRight, CircleAlert, Copy, LoaderCircle, Merge, Palette, Pencil, Search, Settings, Sparkles, Undo2, Ungroup, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { GroupingOutcome } from '../application/group-current-window'
 import type { RailState } from '../application/manage-groups'
@@ -21,6 +21,16 @@ const toastMs = 5200
 
 function groupName(group: { readonly title: string }): string {
   return group.title.trim() || 'Unnamed group'
+}
+
+/** "Window 2" for groups outside the panel's window, so a click that switches windows is never a surprise. */
+function windowLabel(group: RailGroup): string | undefined {
+  return group.windowNumber > 1 ? `Window ${group.windowNumber}` : undefined
+}
+
+function railSummary(rail: RailState, tabCount: number): string {
+  const base = `${plural(rail.groups.length, 'open group')}, ${plural(tabCount, 'tab')}`
+  return rail.windowCount > 1 ? `${base} · ${plural(rail.windowCount, 'window')}` : base
 }
 
 function ageText(lastUsed: number | undefined, now: number): string | undefined {
@@ -108,24 +118,24 @@ export function SidePanel({ api = sidePanelClient, now = () => Date.now() }: { r
     closeTab: (tab) => void act({ type: 'close-tabs', tabIds: [tab.id] }, () => `Closed "${tab.title}"`, false),
     closeGroup: (group) => {
       setPeek(undefined)
-      void act({ type: 'close-group', windowId: rail!.windowId, groupId: group.id }, () => `Closed "${groupName(group)}" and its ${plural(group.tabs.length, 'tab')}`, false)
+      void act({ type: 'close-group', groupId: group.id }, () => `Closed "${groupName(group)}" and its ${plural(group.tabs.length, 'tab')}`, false)
     },
     ungroup: (group) => {
       setPeek(undefined)
-      void act({ type: 'ungroup-groups', windowId: rail!.windowId, groupIds: [group.id] }, () => `Ungrouped "${groupName(group)}"`, true)
+      void act({ type: 'ungroup-groups', groupIds: [group.id] }, () => `Ungrouped "${groupName(group)}"`, true)
     },
-    rename: (group, title) => void act({ type: 'update-group', windowId: rail!.windowId, groupId: group.id, title }, () => `Renamed to "${title.trim()}"`, true),
-    recolor: (group, color) => void act({ type: 'update-group', windowId: rail!.windowId, groupId: group.id, color }, () => `Recolored "${groupName(group)}"`, true),
+    rename: (group, title) => void act({ type: 'update-group', groupId: group.id, title }, () => `Renamed to "${title.trim()}"`, true),
+    recolor: (group, color) => void act({ type: 'update-group', groupId: group.id, color }, () => `Recolored "${groupName(group)}"`, true),
     mergeInto: (source, target) => {
       setPeek({ groupId: target.id, place: 'list' })
-      void act({ type: 'merge-groups', windowId: rail!.windowId, targetGroupId: target.id, sourceGroupIds: [source.id] }, () => `Merged "${groupName(source)}" into "${groupName(target)}"`, true)
+      void act({ type: 'merge-groups', targetGroupId: target.id, sourceGroupIds: [source.id] }, () => `Merged "${groupName(source)}" into "${groupName(target)}"`, true)
     },
     mergeCluster: (cluster) => {
       const target = byId.get(cluster.targetGroupId)
       if (!target) return
       setPeek(undefined)
       void act(
-        { type: 'merge-groups', windowId: rail!.windowId, targetGroupId: cluster.targetGroupId, sourceGroupIds: cluster.groupIds.filter((id) => id !== cluster.targetGroupId) },
+        { type: 'merge-groups', targetGroupId: cluster.targetGroupId, sourceGroupIds: cluster.groupIds.filter((id) => id !== cluster.targetGroupId) },
         () => `Merged ${cluster.groupIds.length} groups into "${groupName(target)}"`,
         true,
       )
@@ -135,7 +145,7 @@ export function SidePanel({ api = sidePanelClient, now = () => Date.now() }: { r
   const ungroupAll = () => {
     if (!rail?.groups.length) return
     setPeek(undefined)
-    void act({ type: 'ungroup-groups', windowId: rail.windowId }, () => `Ungrouped ${plural(rail.groups.length, 'group')}`, true)
+    void act({ type: 'ungroup-groups' }, () => `Ungrouped ${plural(rail.groups.length, 'group')}`, true)
   }
 
   const togglePeek = (groupId: number, place: Peek['place']) =>
@@ -194,7 +204,7 @@ export function SidePanel({ api = sidePanelClient, now = () => Date.now() }: { r
 
       <div className="rail-tools">
         <p className="rail-summary num" aria-live="polite">
-          {rail ? `${plural(rail.groups.length, 'open group')}, ${plural(tabCount, 'tab')}` : 'Reading tab groups…'}
+          {rail ? railSummary(rail, tabCount) : 'Reading tab groups…'}
         </p>
         <label className="search">
           <Search size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -206,7 +216,8 @@ export function SidePanel({ api = sidePanelClient, now = () => Date.now() }: { r
             {busy === 'declutter' ? <LoaderCircle size={14} className="spinner" aria-hidden="true" /> : <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />}
             {busy === 'declutter' ? 'Decluttering…' : rail?.configured === false ? 'Set up Declutter' : `Declutter${rail ? ` · ${rail.lensName}` : ''}`}
           </button>
-          <button className="button button-secondary button-small" onClick={ungroupAll} disabled={!rail?.groups.length || disabled}>
+          <button className="button button-secondary button-small" onClick={ungroupAll} disabled={!rail?.groups.length || disabled}
+            title={rail && rail.windowCount > 1 ? 'Ungroup every group in every window' : 'Ungroup every group'}>
             <Ungroup size={14} strokeWidth={1.75} aria-hidden="true" />
             Ungroup all
           </button>
@@ -297,11 +308,13 @@ function GroupPill({ group, open, duplicate, disabled, onToggle, onUngroup, onCl
   readonly group: RailGroup; readonly open: boolean; readonly duplicate: boolean; readonly disabled: boolean
   readonly onToggle: () => void; readonly onUngroup: () => void; readonly onClose: () => void
 }) {
+  const where = windowLabel(group)
   return (
     <div className={`pill g-${group.color}`} data-open={open}>
-      <button className="pill-main" onClick={onToggle} aria-expanded={open} aria-label={`${groupName(group)}, ${plural(group.tabs.length, 'tab')}`}>
+      <button className="pill-main" onClick={onToggle} aria-expanded={open} aria-label={`${groupName(group)}, ${plural(group.tabs.length, 'tab')}${where ? `, ${where}` : ''}`}>
         <span className="dot" aria-hidden="true" />
         <span className="ell pill-title">{groupName(group)}</span>
+        {where && <span className="badge badge-window" aria-hidden="true" title="In another window. Opening a tab switches windows.">{where}</span>}
         {duplicate && <span className="badge">Duplicate</span>}
         <span className="pill-count num" aria-hidden="true">{group.tabs.length}</span>
       </button>
@@ -324,6 +337,7 @@ function PeekCard({ group, groups, cluster, now, disabled, actions, onDismiss }:
   const [mode, setMode] = useState<'tabs' | 'rename' | 'color' | 'merge'>('tabs')
   const [draft, setDraft] = useState(group.title)
   const age = ageText(group.lastUsed, now)
+  const where = windowLabel(group)
   const others = groups.filter((item) => item.id !== group.id)
   const toggle = (next: typeof mode) => setMode((current) => (current === next ? 'tabs' : next))
   const submitRename = () => {
@@ -352,6 +366,10 @@ function PeekCard({ group, groups, cluster, now, disabled, actions, onDismiss }:
         <button className="icon-button" onClick={onDismiss} aria-label="Close preview" title="Close (Esc)"><X size={15} strokeWidth={1.75} /></button>
       </div>
 
+      {where && mode === 'tabs' && (
+        <p className="peek-window"><AppWindow size={12} strokeWidth={1.75} aria-hidden="true" />{where}. Opening a tab switches to that window.</p>
+      )}
+
       {mode === 'color' && (
         <div className="swatches" role="group" aria-label="Group color">
           {groupColors.map((color) => (
@@ -368,6 +386,7 @@ function PeekCard({ group, groups, cluster, now, disabled, actions, onDismiss }:
             <button key={target.id} className={`peek-row g-${target.color}`} onClick={() => actions.mergeInto(group, target)} disabled={disabled}>
               <span className="dot" aria-hidden="true" />
               <span className="ell grow">{groupName(target)}</span>
+              {windowLabel(target) && <span className="badge badge-window">{windowLabel(target)}</span>}
               <span className="count num">{target.tabs.length}</span>
             </button>
           ))}

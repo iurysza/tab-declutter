@@ -30,7 +30,7 @@ export async function groupCurrentWindow(ports: AppPorts, criterionId: string, w
   const plan = normalizeClassification(candidates, classified.value)
   if (plan.groups.length === 0) return ok({ groupCount: 0, tabCount: 0 })
 
-  const applied = await runUndoableChange(ports, captured.value, () => ports.workspace.apply(plan, captured.value))
+  const applied = await runUndoableChange(ports, [captured.value], () => ports.workspace.apply(plan, captured.value))
   if (!applied.ok) return applied
   return ok({ groupCount: plan.groups.length, tabCount: plan.groups.reduce((total, group) => total + group.tabIds.length, 0) })
 }
