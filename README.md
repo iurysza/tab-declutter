@@ -148,3 +148,7 @@ Store images are generated from the real UI with `store-assets/generate.sh`.
 - The Session lens can't see when a tab was opened, because Chrome doesn't expose it. It uses last-used time, which tab opened it, and tab order instead.
 - OpenAI-compatible providers must support the API shape the AI SDK expects.
 - Restoring is best-effort if tabs move, open, or close during grouping or Undo.
+
+## License
+
+[MIT](LICENSE). Bundled third-party files keep their own licenses.
