@@ -16,11 +16,20 @@ const ports: AppPorts = {
   clock: { now: () => 0 },
 }
 
-it('rejects malformed messages and never serializes provider settings', async () => {
+it('rejects malformed messages', async () => {
   const dispatch = createDispatch(ports)
   expect(await dispatch({ type: 'group-tabs', criterionId: '' })).toEqual({ ok: false, error: { code: 'invalid-request', message: 'Tab Declutter received an invalid request' } })
-  const state = JSON.stringify(await dispatch({ type: 'get-popup-state' }))
-  expect(state).not.toContain('apiKey')
+})
+
+it('reports a saved provider as configured without sending its settings to the UI', async () => {
+  const provider = { provider: 'openai', apiKey: 'fake-saved-key', model: 'fake-saved-model' }
+  const dispatch = createDispatch({ ...ports, settings: { ...ports.settings, loadProvider: async () => provider } })
+  for (const request of [{ type: 'get-popup-state' }, { type: 'get-rail-state', windowId: 1 }]) {
+    const response = await dispatch(request)
+    expect(response).toMatchObject({ ok: true, data: { configured: true } })
+    expect(JSON.stringify(response)).not.toContain(provider.apiKey)
+    expect(JSON.stringify(response)).not.toContain(provider.model)
+  }
 })
 
 it('validates side panel requests before acting', async () => {
@@ -32,5 +41,4 @@ it('validates side panel requests before acting', async () => {
   const rail = await dispatch({ type: 'get-rail-state', windowId: 1 })
   expect(rail).toMatchObject({ ok: true, data: { windowId: 1, groups: [], clusters: [], windowCount: 0 } })
   expect(ports.groups.read).toHaveBeenCalledWith()
-  expect(JSON.stringify(rail)).not.toContain('apiKey')
 })

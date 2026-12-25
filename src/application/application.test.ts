@@ -46,7 +46,10 @@ function makePorts(overrides: Partial<AppPorts> = {}): AppPorts & { undoValue?: 
 describe('application orchestration', () => {
   it('classifies before mutation, saves pending, then exposes undo', async () => {
     const ports = makePorts()
+    let undoDuringApply: UndoRecord | undefined
+    vi.mocked(ports.workspace.apply).mockImplementation(async () => { undoDuringApply = ports.undoValue; return ok(undefined) })
     expect(await groupCurrentWindow(ports, 'project')).toEqual(ok({ groupCount: 1, tabCount: 2 }))
+    expect(undoDuringApply).toEqual({ phase: 'pending', snapshots: [snapshot] })
     expect(ports.undoValue).toEqual({ phase: 'ready', snapshots: [snapshot] })
     expect(ports.workspace.apply).toHaveBeenCalledOnce()
   })
