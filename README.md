@@ -20,7 +20,7 @@ Tab Declutter sorts the tabs in your current Chrome window into named tab groups
 
 ## What it does
 
-Tab groups only help when someone names and maintains them. Tab Declutter does that work when you ask. It never runs in the background and never touches other windows.
+Tab groups only help when someone names and maintains them. Tab Declutter does that work when you ask. It never runs in the background, and grouping never touches other windows.
 
 Choose a **lens** to decide what "belongs together" means:
 
@@ -36,7 +36,7 @@ You can also write your own lens in Settings.
 - **Undo** restores the previous order, groups, names, colors, and collapsed state for tabs that still exist.
 - **Keyboard shortcut:** press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> (<kbd>⌥⇧G</kbd> on macOS) to group with your last-used lens without opening the popup. The toolbar badge shows progress and the number of groups made. Change the shortcut at `chrome://extensions/shortcuts`.
 - Pinned and split-view tabs stay where they are. Tabs that don't clearly fit stay ungrouped.
-- **Manage groups** opens a side panel that stays beside the page. It flags duplicate groups (same name, or the same main site such as `mail.google.com`) and merges them in one click. It also splits groups into active and stale (unused for 3+ days), and lets you peek into a group to jump to a tab, close it, rename, recolor, merge, ungroup, or close the group.
+- **Manage groups** opens a side panel that stays beside the page and lists the groups in every open window. It flags duplicate groups (same name, or the same main site such as `mail.google.com`) and merges them in one click, across windows if needed. It also splits groups into active and stale (unused for 3+ days), and lets you peek into a group to jump to a tab, close it, rename, recolor, merge, ungroup, or close the group.
 - Grouping again reuses groups that are already open when the model picks the same name, so you don't end up with two "Manage email" groups.
 
 ## Install
@@ -97,7 +97,7 @@ Your API key stays in `chrome.storage.local` in this Chrome profile. It is only 
 
 Permissions:
 
-- `tabs` reads and organizes tabs in the active window.
+- `tabs` reads and organizes tabs in the active window, and reads and edits grouped tabs in every window for the side panel.
 - `tabGroups` creates, names, and restores groups.
 - `sidePanel` shows the **Manage groups** side panel.
 - `storage` keeps settings and one Undo snapshot.
@@ -146,7 +146,7 @@ Store images are generated from the real UI with `store-assets/generate.sh`.
 ## Limits
 
 - Chrome only.
-- Active window only.
+- Grouping covers the active window only. The side panel covers every window.
 - One level of Undo.
 - Closed tabs can't be restored.
 - The Session lens can't see when a tab was opened, because Chrome doesn't expose it. It uses last-used time, which tab opened it, and tab order instead.

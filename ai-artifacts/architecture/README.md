@@ -116,14 +116,14 @@ sequenceDiagram
   alt no usable groups
     UC-->>Caller: ok { groupCount: 0 }
   else plan has groups
-    UC->>Undo: save { phase: "pending", snapshot, previous? }
+    UC->>Undo: save { phase: "pending", snapshots, previous? }
     UC->>Tabs: apply(plan, snapshot)
     alt apply fails
       UC->>Tabs: restore(snapshot)
       UC->>Undo: put back previous, or clear
       UC-->>Caller: error "Tabs could not be grouped. Use Undo to restore them"
     else apply succeeds
-      UC->>Undo: save { phase: "ready", snapshot }
+      UC->>Undo: save { phase: "ready", snapshots }
       UC-->>Caller: ok { groupCount, tabCount }
     end
   end
@@ -206,7 +206,7 @@ The panel reads its own window with `chrome.windows.getCurrent()` and asks for `
 
 - **Window order.** `buildRailView(groups, now, currentWindowId)` numbers the panel's window 1 and other windows 2, 3, … by ascending Chrome window ID (creation order). Active and Stale both list the panel's window first, then other windows. Inside a window, Active keeps strip order and Stale lists the oldest first. `windowCount` counts windows that hold a group; the header appends "· K windows" when it is above 1. Groups outside the panel's window carry a "Window N" badge on the pill, the merge list, and the peek card, because opening one of their tabs switches windows (`focusTab` focuses both the tab and its window).
 
-- **Duplicate clusters.** Clusters span windows. `detectDuplicateGroupClusters` links two groups when their normalized titles match (case, accents, punctuation, simple plurals, and Session prefixes such as "Yesterday:" ignored) or when they share a dominant host. A dominant host covers at least half of a group's tabs and at least two of them. `twitter.com` folds into `x.com`. Multi-project hosts such as `github.com`, `docs.google.com`, `notion.so`, `figma.com`, and `localhost` never count, because two GitHub-heavy groups are usually different work. Links are transitive (union-find). Each cluster gets a short reason ("Same title" or "Shared domain: x.com") and a merge target: most tabs, then most recently used, then first in rail order, so ties stay in the panel's window.
+- **Duplicate clusters.** Clusters span windows. `detectDuplicateGroupClusters` links two groups when their normalized titles match (case, accents, punctuation, simple plurals, and Session prefixes such as "Yesterday:" ignored) or when they share a dominant host. A dominant host covers at least half of a group's tabs and at least two of them, or the only tab in a one-tab group. `twitter.com` folds into `x.com`. Multi-project hosts such as `github.com`, `docs.google.com`, `notion.so`, `figma.com`, and `localhost` never count, because two GitHub-heavy groups are usually different work. Links are transitive (union-find). Each cluster gets a short reason ("Same title" or "Shared domain: x.com") and a merge target: most tabs, then most recently used, then first in rail order, so ties stay in the panel's window.
 - **Staleness.** A group is stale when its most recent `lastAccessed` is 3+ days old. Groups with no known time are never stale.
 - **Merge plan.** `planMerge` lists source tabs in rail order and never includes the target's own tabs. `chrome.tabs.group({ groupId })` can't pull tabs across windows, so `chromeTabGroups.moveTabsToGroup` reads the target's window with `chrome.tabGroups.get`, moves stray tabs there with `chrome.tabs.move(id, { windowId, index: -1 })`, then groups them. Chrome removes the emptied source groups, and closes a source window left with no tabs.
 

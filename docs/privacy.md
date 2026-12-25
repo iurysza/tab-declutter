@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 26 September 2026, for version 0.2.0.
+Last updated: 25 December 2026. Version 0.2.0 does not have the side panel and does not send the names of open tab groups. Both are planned for the next release.
 
 Tab Declutter runs entirely in your browser. It has no backend, user account, telemetry, advertising, or remote code. Tab Declutter's developer receives none of your data.
 
@@ -8,7 +8,7 @@ Tab Declutter runs entirely in your browser. It has no backend, user account, te
 
 `chrome.storage.local` stores your chosen provider, API key, model ID, optional base URL, last-used lens, and custom lenses. Only trusted extension pages can read it.
 
-`chrome.storage.session` stores one Undo snapshot: tab IDs, tab order, and group names, colors, and collapsed state. Chrome clears it when the browser session ends.
+`chrome.storage.session` stores what Undo needs for the windows your last change touched: each tab's ID, title, full URL, position, pinned and split-view state, group, last-used time, and opener tab, plus group names, colors, and collapsed state. The URL is stored as Chrome reports it, including any query string. This data is never sent anywhere. Chrome clears it when the browser session ends.
 
 ## What is sent to your AI provider
 
@@ -35,7 +35,7 @@ Tab Declutter does not read or collect page contents, browsing history, bookmark
 
 ## Side panel
 
-The **Manage groups** side panel reads the tab groups, tab titles, URLs, favicons, and last-used times in its window and shows them only on your screen. Merging, renaming, recoloring, ungrouping, and closing happen in Chrome and send nothing to your provider. Only **Declutter** sends a grouping request, as described above.
+The **Manage groups** side panel reads the tab groups, tab titles, URLs, favicons, and last-used times in every open window and shows them only on your screen. Merging, renaming, recoloring, ungrouping, and closing happen in Chrome, in any open window, and send nothing to your provider. Only **Declutter** sends a grouping request, as described above.
 
 ## Network access
 

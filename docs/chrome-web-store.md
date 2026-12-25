@@ -1,6 +1,6 @@
 # Publish Tab Declutter to the Chrome Web Store
 
-Status: v0.1.1 is published. v0.2.0 is ready to upload as an update.
+Status: v0.2.0 is published. The side panel, its `sidePanel` permission, and sending open group names to the provider are not in v0.2.0, but the text below covers them. Before you package them, increase the version in `manifest.config.ts` and `package.json`, and use that version in the ZIP names below.
 
 This checklist follows the current [Chrome Web Store publishing documentation](https://developer.chrome.com/docs/webstore/publish).
 
@@ -93,7 +93,7 @@ Editable sources and a generation script are in `store-assets/`.
 
 **`tabs`**
 
-> Reads tab IDs, titles, URLs, positions, pinned state, split-view state, last-used time, and opener tab in the active window so Tab Declutter can classify eligible tabs, create groups, and restore the previous layout. Tab Declutter does not read page contents.
+> Reads tab IDs, titles, URLs, positions, pinned state, split-view state, last-used time, and opener tab in the active window so Tab Declutter can classify eligible tabs, create groups, and restore the previous layout. For the side panel, it also reads tabs in every open window to list grouped tabs with their titles, URLs, favicons, and last-used times, and it closes or moves those tabs when the user asks. Tab Declutter does not read page contents.
 
 **`tabGroups`**
 
@@ -101,7 +101,7 @@ Editable sources and a generation script are in `store-assets/`.
 
 **`sidePanel`**
 
-> Shows the **Manage groups** side panel, a narrow list of the tab groups open in the current window. From it the user can jump to a tab, close tabs or groups, rename, recolor, ungroup, and merge duplicate groups. The panel opens only when the user selects **Manage groups** in the popup or opens it from Chrome's side panel menu.
+> Shows the **Manage groups** side panel, a narrow list of the tab groups open in every window. From it the user can jump to a tab, close tabs or groups, rename, recolor, ungroup, and merge duplicate groups, including across windows. The panel opens only when the user selects **Manage groups** in the popup or opens it from Chrome's side panel menu.
 
 **`storage`**
 
