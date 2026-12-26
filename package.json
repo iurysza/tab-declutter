@@ -14,6 +14,7 @@
     "lint": "oxlint src manifest.config.ts vite.config.ts --deny-warnings",
     "check": "bun run typecheck && bun run lint && bun run test && bun run build && bun run verify:project",
     "verify:project": "bun run scripts/verify-project.ts",
+    "smoke": "bun run build && bun run scripts/smoke-extension.ts",
     "mock:provider": "bun run scripts/mock-provider.ts"
   },
   "dependencies": {
@@ -38,6 +39,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.3.0",
     "oxlint": "^1.98.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

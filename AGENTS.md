@@ -38,6 +38,7 @@ The `packageManager` field in `package.json` is `bun@1.4.2`.
 | `bun run build` | `vite build` |
 | `bun run verify:project` | `scripts/verify-project.ts` |
 | `bun run check` | typecheck, lint, test, build, then `verify:project` |
+| `bun run smoke` | Build, then drive the side panel in a disposable Chromium. Run it after changing `src/background/`, `src/adapters/chrome/`, `src/sidepanel/` or `manifest.config.ts` |
 | `bun run dev` | `vite`, for local extension work |
 
 `bun test` runs Bun's own runner. These tests import Vitest, so run `bun run test`.
