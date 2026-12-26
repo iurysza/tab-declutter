@@ -43,7 +43,7 @@ You can also write your own lens in Settings.
 
 Tab Declutter is on the Chrome Web Store. To install a release by hand instead:
 
-1. Download `tab-declutter-v0.2.0.zip` from the [latest release](https://github.com/iurysza/tab-declutter/releases/latest).
+1. Download `tab-declutter-v0.3.0.zip` from the [latest release](https://github.com/iurysza/tab-declutter/releases/latest).
 2. Unzip it.
 3. Open `chrome://extensions`.
 4. Turn on **Developer mode**.

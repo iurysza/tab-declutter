@@ -1,6 +1,6 @@
 # Publish Tab Declutter to the Chrome Web Store
 
-Status: v0.2.0 is published. The side panel, its `sidePanel` permission, and sending open group names to the provider are not in v0.2.0, but the text below covers them. Before you package them, increase the version in `manifest.config.ts` and `package.json`, and use that version in the ZIP names below.
+Status: this guide covers v0.3.0, the update to v0.2.0. It adds the side panel, the `sidePanel` permission, and sending open group names to the provider. For later releases, increase the version in `manifest.config.ts` and `package.json`, and use that version in the ZIP names below.
 
 This checklist follows the current [Chrome Web Store publishing documentation](https://developer.chrome.com/docs/webstore/publish).
 
@@ -15,9 +15,9 @@ Run the full gate before packaging:
 ```sh
 bun install --frozen-lockfile
 bun run check
-rm -f tab-declutter-v0.2.0.zip
-(cd dist && zip -qr ../tab-declutter-v0.2.0.zip .)
-unzip -l tab-declutter-v0.2.0.zip | sed -n '1,40p'
+rm -f tab-declutter-v0.3.0.zip
+(cd dist && zip -qr ../tab-declutter-v0.3.0.zip .)
+unzip -l tab-declutter-v0.3.0.zip | sed -n '1,40p'
 ```
 
 `manifest.json` must be at the ZIP root. Do not upload a ZIP that contains a top-level `dist/` directory.
@@ -143,9 +143,9 @@ Reviewer flow:
 ## 7. Upload an update
 
 1. In the Developer Dashboard, open Tab Declutter and go to **Package**.
-2. Upload `tab-declutter-v0.2.0.zip` from the release.
+2. Upload `tab-declutter-v0.3.0.zip` from the release.
 3. Update **Store Listing** with the summary, description, and screenshots above.
-4. Update **Privacy** with the Session lens data disclosure above.
+4. Update **Privacy** with the `sidePanel` justification and the data disclosure above, including open group names.
 5. Select **Submit for Review**.
 
 Reviews usually take a few days, but can take weeks.

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 25 December 2026. Version 0.2.0 does not have the side panel and does not send the names of open tab groups. Both are planned for the next release.
+Last updated: 26 December 2026. This policy covers version 0.3.0, which adds the side panel and sends the names of open tab groups to your provider. Earlier versions do neither.
 
 Tab Declutter runs entirely in your browser. It has no backend, user account, telemetry, advertising, or remote code. Tab Declutter's developer receives none of your data.
 
