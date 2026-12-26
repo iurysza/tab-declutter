@@ -23,6 +23,7 @@ Tab Declutter is a Chrome extension that groups tabs via an LLM into named group
 Read [ai-artifacts/architecture/README.md](ai-artifacts/architecture/README.md) before changing layers, flows, or what is sent to the provider. It covers the layer map, the group, undo, and shortcut flows with failure paths, and the privacy boundary. When architecture or behavior changes, update it.
 
 - Any new data sent to the provider must also update `docs/privacy.md`, the Options privacy note, and the store data disclosure in `docs/chrome-web-store.md`.
+- To ship a version, follow [docs/release.md](docs/release.md). Never push, tag, publish a release, or submit to the Chrome Web Store without explicit human approval.
 - Regenerate icons and store images with `store-assets/generate.sh`. Never edit the PNGs by hand.
 
 ## Commands
@@ -39,6 +40,7 @@ The `packageManager` field in `package.json` is `bun@1.4.2`.
 | `bun run verify:project` | `scripts/verify-project.ts` |
 | `bun run check` | typecheck, lint, test, build, then `verify:project` |
 | `bun run smoke` | Build, then drive the side panel in a disposable Chromium. Run it after changing `src/background/`, `src/adapters/chrome/`, `src/sidepanel/` or `manifest.config.ts` |
+| `bun run package` | Build, then write and verify `tab-declutter-v<version>.zip` for a release |
 | `bun run dev` | `vite`, for local extension work |
 
 `bun test` runs Bun's own runner. These tests import Vitest, so run `bun run test`.
